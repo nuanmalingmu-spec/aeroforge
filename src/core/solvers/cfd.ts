@@ -28,7 +28,10 @@ export interface CfdDomain {
   y0: number;
   z0: number;
   solid: Uint8Array;
+  /** Lattice speed magnitude. */
   u0: number;
+  /** Flow direction along x in the domain: 1 = +x, -1 = -x. */
+  flowDir: number;
   tau: number;
   steps: number;
   speedKmh: number;
@@ -199,7 +202,10 @@ export function buildCfdDomain(
     solid,
     // u0 = 0.1 (lattice Ma ≈ 0.17), tau = 0.56: the lowest relaxation time
     // that stays steady with plain BGK on these grids (lattice Re ≈ 132).
+    // The car's nose is at +x, so the wind enters at the +x boundary and
+    // travels toward −x: the flat rear face sits in the wake, not into the wind.
     u0: 0.1,
+    flowDir: -1,
     tau: 0.56,
     steps: preset.steps,
     speedKmh: settings.speedKmh,
@@ -262,8 +268,11 @@ export function runLbm(
 
   const f = new Float32Array(19 * n);
   const ft = new Float32Array(19 * n);
-  const eqIn = feqInlet(u0);
+  const dir = domain.flowDir < 0 ? -1 : 1;
+  const eqIn = feqInlet(u0 * dir);
   for (let d = 0; d < 19; d++) f.fill(eqIn[d], d * n, (d + 1) * n);
+  // Drag magnitude along the flow: fluid pushes the body in the direction of the wind.
+  const dragAlongFlow = (fx: number) => fx * dir * forceScale;
 
   const rhoAir = 1.225;
   const uPhys = domain.speedKmh / 3.6;
@@ -399,24 +408,27 @@ export function runLbm(
         }
       }
     }
-    // Inlet (x = 0).
+    // Inlet on the upwind side (flowDir < 0: x = nx - 1, the car's front side).
+    const ixIn = dir < 0 ? nx - 1 : 0;
+    const ixOut = dir < 0 ? 0 : nx - 1;
     for (let y = 0; y < ny; y++) {
       for (let z = 0; z < nz; z++) {
-        const idx = y * nz + z;
+        const idx = (ixIn * ny + y) * nz + z;
         for (let d = 0; d < 19; d++) f[d * n + idx] = eqIn[d];
       }
     }
-    // Outlet (x = nx - 1): zero gradient.
+    // Outlet on the downwind side: zero gradient.
+    const outSrcOff = ixOut === 0 ? nYZ : -nYZ;
     for (let y = 0; y < ny; y++) {
       for (let z = 0; z < nz; z++) {
-        const idx = ((nx - 1) * ny + y) * nz + z;
-        for (let d = 0; d < 19; d++) f[d * n + idx] = f[d * n + idx - nYZ];
+        const idx = (ixOut * ny + y) * nz + z;
+        for (let d = 0; d < 19; d++) f[d * n + idx] = f[d * n + idx + outSrcOff];
       }
     }
 
     if (step % recordEvery === 0 || step === steps - 1) {
-      dragHistory.push(Fx * forceScale);
-      if (onProgress) onProgress((step + 1) / steps, Fx * forceScale);
+      dragHistory.push(dragAlongFlow(Fx));
+      if (onProgress) onProgress((step + 1) / steps, dragAlongFlow(Fx));
     }
     if (diverged) {
       dragHistory.push(NaN);
@@ -510,7 +522,7 @@ export function runLbm(
   for (let a = 0; a < seedLevelsY; a++) {
     for (let b = 0; b < seedLevelsZ; b++) {
       let p: [number, number, number] = [
-        domain.x0 + h * 1.2,
+        domain.x0 + h * (dir < 0 ? nx - 1.2 : 1.2),
         domain.y0 + h * (1.6 + a * ((ny - 4.2) / (seedLevelsY - 1))),
         domain.z0 + h * (2.2 + b * ((nz - 4.4) / (seedLevelsZ - 1))),
       ];
@@ -536,7 +548,7 @@ export function runLbm(
   void worldOf;
 
   // ---- Metrics ----
-  const dragN = Fx * forceScale;
+  const dragN = dragAlongFlow(Fx);
   const liftN = Fy * forceScale;
   const latN = Fz * forceScale;
   void latN;
