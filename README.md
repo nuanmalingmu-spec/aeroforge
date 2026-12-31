@@ -27,7 +27,10 @@
 
 ## ダウンロード（Windows）
 
-[Releases](../../releases) からビルド済みアプリをダウンロードできます。
+ビルド済みアプリは **Releases** からダウンロードできます。
+
+- リリース一覧: https://github.com/nuanmalingmu-spec/aeroforge/releases
+- 最新版 (v0.1.0): https://github.com/nuanmalingmu-spec/aeroforge/releases/tag/v0.1.0
 
 - **AeroForge-Setup-x.y.z.exe** — インストーラ（インストール先を選択可能）
 - **AeroForge-Portable-x.y.z.exe** — インストール不要のポータブル版
