@@ -413,7 +413,9 @@ export function computeMeshMetrics(positions: Float32Array, indices: Uint32Array
     plan += Math.abs(ny) * 0.5;
     side += Math.abs(nz) * 0.5;
   }
-  return { volume: vol, surfaceArea: area, frontalArea: frontal, planArea: plan, sideArea: side };
+  // Σ area·|cos| counts front + back faces of a closed surface, so the projected
+  // area is half of it.
+  return { volume: vol, surfaceArea: area, frontalArea: frontal * 0.5, planArea: plan * 0.5, sideArea: side * 0.5 };
 }
 
 /** Interpolated frame at an arbitrary x — used to attach parts to the surface. */

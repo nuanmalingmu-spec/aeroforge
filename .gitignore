@@ -6,3 +6,5 @@ release/
 Thumbs.db
 .vite/
 *.aeroforge.tmp
+scripts/shots/
+scripts/*.out.txt
